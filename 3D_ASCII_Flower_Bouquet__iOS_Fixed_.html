@@ -1,0 +1,1824 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>lily_bouquet.py</title>
+<style>
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #000000;
+    color: #d4d4d8;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .app {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: #000000;
+    overflow: hidden;
+  }
+
+  /* Top 3D ASCII Scene */
+  #scene-wrap {
+    position: relative;
+    flex: 1 1 64%;
+    min-height: 240px;
+    width: 100%;
+    overflow: hidden;
+    background: #000000;
+    touch-action: none;
+    cursor: grab;
+  }
+
+  #scene-wrap.dragging {
+    cursor: grabbing;
+  }
+
+  #bouquetCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: #000000;
+  }
+
+  /* Compact Single-Line Toolbar */
+  #toolbar {
+    flex: 0 0 40px;
+    height: 40px;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: #000000;
+    gap: 6px;
+    z-index: 10;
+  }
+
+  .file-label {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #d4d4d8;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 0 1 auto;
+  }
+
+  .toolbar-right {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  /* Song Pill Button */
+  .song-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #f4f4f5;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, Arial, sans-serif;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    direction: rtl;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+  }
+
+  .song-btn.has-song {
+    border-color: rgba(244, 114, 182, 0.55);
+    box-shadow: 0 0 10px rgba(244, 114, 182, 0.2);
+  }
+
+  .song-btn.playing {
+    border-color: rgba(56, 217, 255, 0.65);
+    box-shadow: 0 0 12px rgba(56, 217, 255, 0.24);
+  }
+
+  .song-note {
+    font-size: 11px;
+    line-height: 1;
+    color: #f472b6;
+  }
+
+  /* Equalizer bars hidden unless actually playing */
+  .eq-bars {
+    display: none;
+    align-items: flex-end;
+    gap: 1.5px;
+    height: 10px;
+    width: 9px;
+  }
+
+  .song-btn.playing .eq-bars {
+    display: inline-flex;
+  }
+
+  .song-btn.playing .song-note {
+    display: none;
+  }
+
+  .eq-bars span {
+    display: block;
+    width: 2px;
+    height: 3px;
+    background: #38d9ff;
+    border-radius: 1px;
+  }
+
+  .song-btn.playing .eq-bars span:nth-child(1) {
+    animation: eqPulse 0.65s ease-in-out infinite alternate;
+  }
+  .song-btn.playing .eq-bars span:nth-child(2) {
+    animation: eqPulse 0.48s ease-in-out 0.16s infinite alternate;
+    background: #f472b6;
+  }
+  .song-btn.playing .eq-bars span:nth-child(3) {
+    animation: eqPulse 0.6s ease-in-out 0.3s infinite alternate;
+  }
+
+  @keyframes eqPulse {
+    from { height: 2px; }
+    to { height: 10px; }
+  }
+
+  .icon-btn {
+    width: 26px;
+    height: 26px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: #71717a;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    flex-shrink: 0;
+    transition: color 0.15s ease, background 0.15s ease;
+  }
+
+  .icon-btn:active {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .icon-btn.active {
+    color: #f4f4f5;
+  }
+
+  .icon-btn svg {
+    width: 15px;
+    height: 15px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* Bottom Python Code Pane */
+  #code-pane {
+    position: relative;
+    flex: 0 0 28%;
+    min-height: 150px;
+    width: 100%;
+    overflow: hidden;
+    padding: 8px 12px 14px;
+    background: #000000;
+  }
+
+  .code-fade {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 36px;
+    background: linear-gradient(to bottom, #000000 0%, rgba(0, 0, 0, 0) 100%);
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  #codeLines {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    font-size: 10.5px;
+    line-height: 1.45;
+    white-space: pre;
+    overflow: hidden;
+  }
+
+  @media (min-width: 640px) {
+    #codeLines {
+      font-size: 11.5px;
+      left: 20px;
+      right: 20px;
+    }
+  }
+
+  .code-row {
+    display: flex;
+    align-items: baseline;
+    min-height: 1.45em;
+  }
+
+  .ln {
+    width: 28px;
+    flex-shrink: 0;
+    color: #555555;
+    text-align: right;
+    padding-right: 9px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .src {
+    color: #cfcfd6;
+    overflow: hidden;
+  }
+
+  .code-row.dim .src {
+    color: #8a8a94;
+  }
+
+  .code-row.active .src {
+    color: #f4f4f6;
+  }
+
+  .tok-kw { color: #f472b6; }
+  .tok-fn { color: #f9a8d4; }
+  .tok-num { color: #fde68a; }
+  .tok-str { color: #93c5fd; }
+
+  .cursor {
+    display: inline-block;
+    width: 0.56em;
+    height: 1.05em;
+    background: #f4f4f6;
+    vertical-align: -0.14em;
+    margin-left: 1px;
+    animation: blink 0.9s steps(1, end) infinite;
+  }
+
+  @keyframes blink {
+    0%, 49% { opacity: 1; }
+    50%, 100% { opacity: 0; }
+  }
+
+  /* Subtle floating autoplay unlock pill */
+  .autoplay-pill {
+    position: fixed;
+    top: max(12px, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 40;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: rgba(14, 14, 18, 0.88);
+    border: 1px solid rgba(244, 114, 182, 0.5);
+    color: #f8fafc;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, Arial, sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+    direction: rtl;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6), 0 0 14px rgba(244, 114, 182, 0.25);
+    display: none;
+  }
+
+  .autoplay-pill.show {
+    display: block;
+  }
+
+  /* Toast notification */
+  .toast {
+    position: fixed;
+    bottom: max(18px, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 120;
+    padding: 8px 16px;
+    border-radius: 10px;
+    background: rgba(20, 20, 26, 0.95);
+    border: 1px solid rgba(56, 217, 255, 0.45);
+    color: #f4f4f5;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, Arial, sans-serif;
+    font-size: 12px;
+    direction: rtl;
+    white-space: nowrap;
+    max-width: 92vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+  }
+
+  .toast.show {
+    opacity: 1;
+  }
+
+  .toast.error {
+    border-color: rgba(248, 113, 113, 0.65);
+    color: #fecaca;
+  }
+
+  /* Song Manager RTL Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: rgba(0, 0, 0, 0.68);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+    direction: rtl;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, Arial, sans-serif;
+  }
+
+  .modal-backdrop.open {
+    display: flex;
+  }
+
+  .modal {
+    width: 100%;
+    max-width: 360px;
+    background: rgba(16, 16, 22, 0.94);
+    border: 1px solid rgba(244, 114, 182, 0.32);
+    border-radius: 16px;
+    padding: 16px;
+    color: #f4f4f5;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .m-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .m-title {
+    font-size: 14.5px;
+    font-weight: 700;
+  }
+
+  .m-close {
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #d4d4d8;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .m-now {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    padding: 9px 11px;
+  }
+
+  .m-song-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #f9a8d4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .m-song-note {
+    font-size: 11px;
+    color: #9ca3af;
+    margin-top: 3px;
+    line-height: 1.4;
+  }
+
+  .m-range {
+    width: 100%;
+    accent-color: #f472b6;
+    cursor: pointer;
+  }
+
+  .m-times {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10.5px;
+    color: #9ca3af;
+    direction: ltr;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .m-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .m-btn {
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #f4f4f5;
+    border-radius: 10px;
+    padding: 7px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .m-btn.primary {
+    flex: 1;
+    background: rgba(244, 114, 182, 0.2);
+    border-color: rgba(244, 114, 182, 0.5);
+  }
+
+  .m-btn.upload {
+    width: 100%;
+    border-style: dashed;
+    border-color: rgba(244, 114, 182, 0.55);
+    background: rgba(244, 114, 182, 0.1);
+    color: #fce7f3;
+  }
+
+  .m-btn.danger {
+    width: 100%;
+    background: rgba(248, 113, 113, 0.1);
+    border-color: rgba(248, 113, 113, 0.35);
+    color: #fca5a5;
+    display: none;
+  }
+
+  .m-btn.danger.visible {
+    display: block;
+  }
+
+  .m-input {
+    flex: 1;
+    min-width: 0;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 8px;
+    padding: 7px 9px;
+    color: #f4f4f5;
+    font-size: 11.5px;
+    direction: ltr;
+    outline: none;
+  }
+
+  .m-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #e4e4e7;
+    cursor: pointer;
+  }
+
+  .m-toggle input {
+    width: 16px;
+    height: 16px;
+    accent-color: #38d9ff;
+  }
+
+  .m-warn {
+    display: none;
+    font-size: 11px;
+    color: #fde68a;
+    background: rgba(253, 230, 138, 0.08);
+    border: 1px solid rgba(253, 230, 138, 0.25);
+    border-radius: 8px;
+    padding: 7px 9px;
+    line-height: 1.45;
+  }
+
+  .m-warn.show {
+    display: block;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div id="scene-wrap" aria-label="باقة زهور ثلاثية الأبعاد">
+    <canvas id="bouquetCanvas"></canvas>
+  </div>
+
+  <div id="toolbar">
+    <div class="file-label">lily_bouquet.py</div>
+    <div class="toolbar-right">
+      <button type="button" class="song-btn" id="btnSong" title="إدارة الأغنية" aria-label="الأغنية">
+        <span class="song-note" aria-hidden="true">♪</span>
+        <span class="eq-bars" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span id="btnSongText">الأغنية</span>
+      </button>
+      <button type="button" class="icon-btn" id="btnReplay" title="إعادة العرض" aria-label="إعادة العرض">
+        <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+      </button>
+      <button type="button" class="icon-btn active" id="btnAutoCam" title="كاميرا تلقائية / إعادة ضبط" aria-label="كاميرا تلقائية">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.2"/></svg>
+      </button>
+      <button type="button" class="icon-btn" id="btnPause" title="إيقاف مؤقت / تشغيل" aria-label="إيقاف مؤقت">
+        <svg id="pauseIcon" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div id="code-pane" aria-label="كود بايثون">
+    <div class="code-fade"></div>
+    <div id="codeLines"></div>
+  </div>
+</div>
+
+<button type="button" class="autoplay-pill" id="autoplayPill">اضغط هنا لتشغيل الأغنية ♪</button>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<audio id="audioEl" loop playsinline preload="metadata"></audio>
+
+<div class="modal-backdrop" id="songModal" aria-hidden="true">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="إدارة الأغنية">
+    <div class="m-head">
+      <div class="m-title">♪ الأغنية المحفوظة</div>
+      <button type="button" class="m-close" id="btnModalClose" aria-label="إغلاق">×</button>
+    </div>
+
+    <div class="m-now">
+      <div class="m-song-name" id="mSongName">لا توجد أغنية محفوظة حالياً</div>
+      <div class="m-song-note" id="mSongMeta">اختر أغنية من جهازك أو أضف رابطاً مباشراً</div>
+    </div>
+
+    <div class="m-warn" id="mStorageWarn">
+      المتصفح/المعاينة الحالية تمنع الحفظ الدائم في التخزين المحلي، لذلك ستعمل الأغنية خلال هذه الجلسة فقط. للحفظ الدائم افتح الملف مباشرة في Safari أو Chrome أو ارفعه على رابط.
+    </div>
+
+    <div>
+      <input type="range" class="m-range" id="mSeek" min="0" max="100" step="0.1" value="0" aria-label="تقديم الأغنية">
+      <div class="m-times">
+        <span id="mCur">00:00</span>
+        <span id="mDur">00:00</span>
+      </div>
+    </div>
+
+    <div class="m-row">
+      <button type="button" class="m-btn primary" id="mPlayPause">▶ تشغيل</button>
+      <button type="button" class="m-btn" id="mMute" title="كتم">🔊</button>
+    </div>
+
+    <div class="m-row">
+      <span style="font-size:11.5px;color:#9ca3af;">الصوت</span>
+      <input type="range" class="m-range" id="mVol" min="0" max="1" step="0.01" value="0.8" style="flex:1;" aria-label="مستوى الصوت">
+    </div>
+
+    <label class="m-toggle">
+      <span>تشغيل تلقائي عند فتح الموقع</span>
+      <input type="checkbox" id="mAutoplay" checked>
+    </label>
+
+    <label class="m-toggle">
+      <span>تكرار الأغنية</span>
+      <input type="checkbox" id="mLoop" checked>
+    </label>
+
+    <input type="file" id="mFile" accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac" hidden>
+    <button type="button" class="m-btn upload" id="mUploadBtn">＋ اختيار أغنية من الجهاز</button>
+
+    <div class="m-row">
+      <input type="url" class="m-input" id="mUrl" placeholder="https://example.com/song.mp3">
+      <button type="button" class="m-btn" id="mSaveUrl">حفظ الرابط</button>
+    </div>
+
+    <button type="button" class="m-btn danger" id="mDelete">حذف الأغنية</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // =========================================================================
+  // 1. DETERMINISTIC PRNG & MATH HELPERS
+  // =========================================================================
+  var _seed = 133791;
+  function rand() {
+    _seed = (_seed * 1664525 + 1013904223) >>> 0;
+    return _seed / 4294967296;
+  }
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+  function smoothstep(e0, e1, x) {
+    var t = clamp((x - e0) / (e1 - e0), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+  function easeOutCubic(t) {
+    var u = 1 - clamp(t, 0, 1);
+    return 1 - u * u * u;
+  }
+  function easeInOutCubic(t) {
+    t = clamp(t, 0, 1);
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+  function mixRGB(a, b, t) {
+    var k = clamp(t, 0, 1);
+    return [
+      a[0] + (b[0] - a[0]) * k,
+      a[1] + (b[1] - a[1]) * k,
+      a[2] + (b[2] - a[2]) * k
+    ];
+  }
+  function norm3(x, y, z) {
+    var l = Math.hypot(x, y, z) || 1;
+    return [x / l, y / l, z / l];
+  }
+  function cross3(a, b) {
+    return [
+      a[1] * b[2] - a[2] * b[1],
+      a[2] * b[0] - a[0] * b[2],
+      a[0] * b[1] - a[1] * b[0]
+    ];
+  }
+  function makeFrame(axis, spin) {
+    var z = norm3(axis[0], axis[1], axis[2]);
+    var ref = Math.abs(z[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+    var x = cross3(ref, z);
+    var xl = Math.hypot(x[0], x[1], x[2]) || 1;
+    x = [x[0] / xl, x[1] / xl, x[2] / xl];
+    var y = cross3(z, x);
+    if (spin) {
+      var c = Math.cos(spin), s = Math.sin(spin);
+      var nx = [x[0] * c + y[0] * s, x[1] * c + y[1] * s, x[2] * c + y[2] * s];
+      var ny = [-x[0] * s + y[0] * c, -x[1] * s + y[1] * c, -x[2] * s + y[2] * c];
+      x = nx; y = ny;
+    }
+    return { x: x, y: y, z: z };
+  }
+
+  // =========================================================================
+  // 2. LIVE PYTHON CODE TYPEWRITER (starts immediately!)
+  // =========================================================================
+  var PY_LINES = [
+    { ln: 312, text: 'PAPER_DARK = rgb(118, 72, 92)' },
+    { ln: 313, text: 'PAPER_LIGHT = rgb(246, 206, 220)' },
+    { ln: 314, text: 'DOME_CENTER = np.array([0.0, 1.55, 0.2])' },
+    { ln: 315, text: 'GOLDEN_ANGLE = math.pi * (3.0 - math.sqrt(5.0))' },
+    { ln: 316, text: 'for layer, (corners, gap) in enumerate([(5, 0.0), (6, 0.16)]):' },
+    { ln: 317, text: '    a = np.linspace(0, TAU, int(TAU * 2.5 / spacing))' },
+    { ln: 318, text: '    s = np.linspace(0, 1, int(6.4 / spacing))[:, None]' },
+    { ln: 319, text: '    wedge = np.abs(((a / TAU) * corners + layer * 0.5) % 1 - 0.5) * 2' },
+    { ln: 320, text: '    fold = np.sin(a * corners * 3 + 1.4 * layer) * 0.5' },
+    { ln: 321, text: '    r = np.interp(q, stops, radii) + gap * smoothstep(0.2, 0.8, q)' },
+    { ln: 322, text: '    y = np.interp(q, stops, heights) - 0.10 * layer * q' },
+    { ln: 323, text: '    grid = np.stack((r * np.sin(a), y, r * np.cos(a)), axis=-1)' },
+    { ln: 324, text: '    color = mix(PAPER_DARK, PAPER_LIGHT, np.clip(tone, 0, 1))' },
+    { ln: 325, text: '    nrm = sheet_normals(grid)' },
+    { ln: 326, text: 'def build_lily_points(pos, axis, scale, spin):' },
+    { ln: 327, text: '    frame = flower_frame(axis, spin)' },
+    { ln: 328, text: '    for k in range(6):' },
+    { ln: 329, text: '        band = smoothstep(0.08, 0.82, 1.0 - np.abs(u))' },
+    { ln: 330, text: '        col = mix(RIM_WHITE, MAGENTA_HEART, band)' },
+    { ln: 331, text: '        points.add(pos, nrm, col)' },
+    { ln: 332, text: 'def build_rose_points(pos, axis, scale, spin):' },
+    { ln: 333, text: '    frame = flower_frame(axis, spin)' },
+    { ln: 334, text: '    for k in range(17):' },
+    { ln: 335, text: '        angle = GOLDEN_ANGLE * k + u * span' },
+    { ln: 336, text: '        curl = 0.55 * q * smoothstep(0.62, 1.0, s)' },
+    { ln: 337, text: '        tone = smoothstep(0.02, 1.0, s) * (0.85 + 0.15 * q)' },
+    { ln: 338, text: '        points.add(world_pos, norm, mix(ROSE_DARK, ROSE_LIGHT, tone))' }
+  ];
+
+  var codeLinesEl = document.getElementById('codeLines');
+  var typeLineIdx = 0;
+  var typeCharIdx = 0;
+  var typeAccum = 0;
+  var MAX_VISIBLE_LINES = 8;
+
+  function escapeHtml(str) {
+    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function highlightPy(str) {
+    var s = escapeHtml(str);
+    s = s.replace(/\b(def|for|in|range|enumerate)\b/g, '<span class="tok-kw">$1</span>');
+    s = s.replace(/\b(build_lily_points|build_rose_points|sheet_normals|flower_frame|smoothstep|mix|rgb)\b/g, '<span class="tok-fn">$1</span>');
+    s = s.replace(/\b(PAPER_DARK|PAPER_LIGHT|DOME_CENTER|GOLDEN_ANGLE|TAU|RIM_WHITE|MAGENTA_HEART|ROSE_DARK|ROSE_LIGHT)\b/g, '<span class="tok-str">$1</span>');
+    return s;
+  }
+
+  function renderCodePane() {
+    var end = typeLineIdx;
+    var start = Math.max(0, end - MAX_VISIBLE_LINES + 1);
+    var html = '';
+    for (var i = start; i <= end; i++) {
+      var item = PY_LINES[i];
+      var isCurrent = (i === end);
+      var isDim = (end - i >= 5);
+      var txt = isCurrent ? item.text.slice(0, typeCharIdx) : item.text;
+      html += '<div class="code-row' + (isCurrent ? ' active' : (isDim ? ' dim' : '')) + '">';
+      html += '<span class="ln">' + item.ln + '</span>';
+      html += '<span class="src">' + highlightPy(txt) + (isCurrent ? '<span class="cursor"></span>' : '') + '</span>';
+      html += '</div>';
+    }
+    codeLinesEl.innerHTML = html;
+  }
+
+  function resetCodeTyping() {
+    typeLineIdx = 0;
+    typeCharIdx = 0;
+    typeAccum = 0;
+    renderCodePane();
+  }
+
+  function updateCodeTyping(dt) {
+    if (typeLineIdx >= PY_LINES.length - 1 && typeCharIdx >= PY_LINES[PY_LINES.length - 1].text.length) {
+      return;
+    }
+    typeAccum += dt * 44; // smooth readable speed
+    var changed = false;
+    while (typeAccum >= 1) {
+      typeAccum -= 1;
+      var line = PY_LINES[typeLineIdx];
+      if (typeCharIdx < line.text.length) {
+        typeCharIdx++;
+        changed = true;
+      } else if (typeLineIdx < PY_LINES.length - 1) {
+        typeLineIdx++;
+        typeCharIdx = 0;
+        changed = true;
+      } else {
+        break;
+      }
+    }
+    if (changed) renderCodePane();
+  }
+
+  // =========================================================================
+  // 3. ASCII GLYPH RAMP & 3D POINT CLOUD (~9,000 tuned points for 60fps iOS)
+  // =========================================================================
+  var ASCII_RAMP = ['.', ':', '=', '+', '*', 'x', 'X', 'H', 'W', '%', '#', '@'];
+  var TAU = Math.PI * 2;
+  var GOLDEN = Math.PI * (3 - Math.sqrt(5));
+
+  var MAX_POINTS = 10500;
+  var px = new Float32Array(MAX_POINTS);
+  var py = new Float32Array(MAX_POINTS);
+  var pz = new Float32Array(MAX_POINTS);
+  var pnx = new Float32Array(MAX_POINTS);
+  var pny = new Float32Array(MAX_POINTS);
+  var pnz = new Float32Array(MAX_POINTS);
+  var pr = new Uint8Array(MAX_POINTS);
+  var pg = new Uint8Array(MAX_POINTS);
+  var pb = new Uint8Array(MAX_POINTS);
+  var pbirth = new Float32Array(MAX_POINTS);
+  var psx = new Float32Array(MAX_POINTS);
+  var psy = new Float32Array(MAX_POINTS);
+  var psz = new Float32Array(MAX_POINTS);
+  var pointCount = 0;
+
+  // Pre-allocated sort/projection arrays (zero per-frame GC!)
+  var projX = new Float32Array(MAX_POINTS + 600);
+  var projY = new Float32Array(MAX_POINTS + 600);
+  var projZ = new Float32Array(MAX_POINTS + 600);
+  var projR = new Uint8Array(MAX_POINTS + 600);
+  var projG = new Uint8Array(MAX_POINTS + 600);
+  var projB = new Uint8Array(MAX_POINTS + 600);
+  var projGlyph = new Uint8Array(MAX_POINTS + 600);
+  var projOrder = new Int32Array(MAX_POINTS + 600);
+
+  function addPt(x, y, z, r, g, b, nx, ny, nz, birth) {
+    if (pointCount >= MAX_POINTS) return;
+    var i = pointCount++;
+    px[i] = x; py[i] = y; pz[i] = z;
+    var nl = Math.hypot(nx, ny, nz) || 1;
+    pnx[i] = nx / nl; pny[i] = ny / nl; pnz[i] = nz / nl;
+    pr[i] = clamp(Math.round(r), 0, 255);
+    pg[i] = clamp(Math.round(g), 0, 255);
+    pb[i] = clamp(Math.round(b), 0, 255);
+    if (birth >= 0) {
+      pbirth[i] = birth;
+    } else {
+      var h = clamp((y + 4.8) / 8.4, 0, 1);
+      pbirth[i] = clamp(h * 0.8 + rand() * 0.18, 0, 1);
+    }
+    var a = rand() * TAU;
+    var d = 0.6 + rand() * 2.2;
+    psx[i] = Math.cos(a) * d;
+    psy[i] = -(0.5 + rand() * 2.0);
+    psz[i] = Math.sin(a) * d;
+  }
+
+  function buildWrappingPaper() {
+    var PAPER_DARK = [118, 72, 92];
+    var PAPER_MID = [194, 138, 160];
+    var PAPER_LIGHT = [244, 198, 214];
+    var PAPER_RIM = [255, 232, 240];
+    var heights = [-4.95, -4.1, -3.0, -1.9, -0.75, 0.3, 1.3, 2.65];
+    var radsIn = [1.55, 1.15, 0.58, 0.88, 1.4, 1.98, 2.55, 3.05];
+    var radsOut = [1.7, 1.25, 0.65, 0.98, 1.52, 2.15, 2.82, 3.45];
+
+    for (var layer = 0; layer < 2; layer++) {
+      var corners = layer === 0 ? 5 : 6;
+      var radii = layer === 0 ? radsIn : radsOut;
+      var na = layer === 0 ? 48 : 56;
+      var ns = layer === 0 ? 28 : 34;
+
+      for (var ia = 0; ia < na; ia++) {
+        var a = (ia / na) * TAU;
+        var back = smoothstep(-0.3, 0.85, -Math.sin(a));
+        var frontDip = smoothstep(0.15, 0.95, Math.sin(a));
+        var wedge = Math.abs((((a / TAU) * corners + layer * 0.5) % 1) - 0.5) * 2;
+        var peak = Math.pow(wedge, 1.25);
+
+        for (var is = 0; is < ns; is++) {
+          var s = is / (ns - 1);
+          var fi = s * (heights.length - 1);
+          var k0 = Math.min(Math.floor(fi), heights.length - 2);
+          var ft = fi - k0;
+
+          var r = lerp(radii[k0], radii[k0 + 1], ft);
+          var y = lerp(heights[k0], heights[k0 + 1], ft);
+          var fold = Math.sin(a * corners * 3 + 1.4 * layer) * 0.5 + Math.sin(a * corners * 5 + 2.0) * 0.3;
+          var pinch = 1 - Math.exp(-Math.pow((s - 0.28) / 0.13, 2)) * 0.68;
+
+          r += (0.05 + 0.09 * peak) * fold * smoothstep(0.04, 0.36, s) * pinch;
+          r += (0.14 + 0.24 * layer) * peak * smoothstep(0.62, 1.0, s);
+          y += (back * (0.45 + 0.22 * layer) + peak * 0.34 - frontDip * 0.48) * smoothstep(0.65, 1.0, s);
+
+          var tone = clamp(0.18 + 0.35 * fold + 0.32 * smoothstep(0.3, 1.0, s), 0, 1);
+          var col = tone < 0.5
+            ? mixRGB(PAPER_DARK, PAPER_MID, tone * 2)
+            : mixRGB(PAPER_MID, PAPER_LIGHT, (tone - 0.5) * 2);
+          if (s > 0.93) col = mixRGB(col, PAPER_RIM, 0.85);
+
+          addPt(r * Math.cos(a), y, r * Math.sin(a), col[0], col[1], col[2], Math.cos(a), 0.25 * (s - 0.3), Math.sin(a), -1);
+        }
+      }
+    }
+  }
+
+  function buildRibbonBow() {
+    var dark = [165, 132, 138];
+    var mid = [228, 206, 202];
+    var hi = [255, 246, 240];
+    var waistY = -2.95;
+
+    // Sash
+    for (var ia = 0; ia < 38; ia++) {
+      var a = (ia / 38) * TAU;
+      for (var ih = 0; ih < 4; ih++) {
+        var v = (ih / 3) * 2 - 1;
+        var r = 0.68 + (1 - v * v) * 0.05;
+        var c = mixRGB(dark, hi, 0.5 + 0.45 * Math.sin(a * 2 + 0.7));
+        addPt(r * Math.cos(a), waistY + v * 0.16, r * Math.sin(a), c[0], c[1], c[2], Math.cos(a), 0.15, Math.sin(a), -1);
+      }
+    }
+    // Knot
+    for (var iu = 0; iu < 6; iu++) {
+      for (var iv = 0; iv < 5; iv++) {
+        var u = (iu / 5) * 2 - 1;
+        var vv = (iv / 4) * 2 - 1;
+        var bulge = Math.sqrt(Math.max(0, 1 - u * u * 0.5 - vv * vv * 0.5));
+        var kc = mixRGB(mid, hi, bulge);
+        addPt(u * 0.2, waistY + vv * 0.18, 0.76 + bulge * 0.18, kc[0], kc[1], kc[2], u * 0.4, vv * 0.4, 1, -1);
+      }
+    }
+    // Loops & tails
+    for (var side = -1; side <= 1; side += 2) {
+      for (var it = 0; it < 18; it++) {
+        var ang = (it / 17) * Math.PI;
+        for (var j = 0; j < 4; j++) {
+          var lj = (j / 3) * 2 - 1;
+          var x = side * (0.14 + Math.sin(ang) * 0.76);
+          var y = waistY + Math.sin(ang * 2) * 0.12 + lj * (0.1 + 0.12 * Math.sin(ang));
+          var z = 0.78 + Math.sin(ang) * 0.26;
+          var lc = mixRGB(dark, hi, 0.35 + 0.65 * Math.sin(ang));
+          addPt(x, y, z, lc[0], lc[1], lc[2], side * 0.3, lj * 0.3, 0.9, -1);
+        }
+      }
+      for (var is = 0; is < 16; is++) {
+        var s = is / 15;
+        var wave = Math.sin(s * 5 + side) * 0.08;
+        var tx = side * (0.16 + s * 0.52) + wave;
+        var ty = waistY - 0.14 - s * 1.32;
+        var tz = 0.86 + s * 0.62;
+        for (var tw = -1; tw <= 1; tw++) {
+          var tc = mixRGB(dark, hi, 0.45 + 0.4 * (1 - s * 0.3));
+          addPt(tx + tw * 0.09, ty, tz, tc[0], tc[1], tc[2], side * 0.2, 0.1, 0.95, -1);
+        }
+      }
+    }
+  }
+
+  function buildLily(pos, axis, scale, spin) {
+    var f = makeFrame(axis, spin);
+    var throat = [190, 218, 128];
+    var mag = [212, 48, 118];
+    var pink = [242, 118, 168];
+    var rim = [255, 240, 246];
+    var speck = [110, 14, 52];
+
+    for (var k = 0; k < 6; k++) {
+      var inner = (k % 2) === 0;
+      var pa = (k / 6) * TAU;
+      var pLen = (inner ? 1.15 : 1.05) * scale;
+      var pWid = (inner ? 0.45 : 0.39) * scale;
+      var tilt = inner ? 0.72 : 0.92;
+      var cA = Math.cos(pa), sA = Math.sin(pa);
+      var rx = [f.x[0] * cA + f.y[0] * sA, f.x[1] * cA + f.y[1] * sA, f.x[2] * cA + f.y[2] * sA];
+      var tx = [-f.x[0] * sA + f.y[0] * cA, -f.x[1] * sA + f.y[1] * cA, -f.x[2] * sA + f.y[2] * cA];
+
+      for (var is = 0; is < 10; is++) {
+        var s = is / 9;
+        var env = Math.sin(Math.pow(s, 0.72) * Math.PI);
+        var fwd = pLen * (s * Math.cos(tilt) - Math.pow(s, 2.2) * 0.44);
+        var out = pLen * (s * Math.sin(tilt) + Math.pow(s, 1.9) * 0.34);
+
+        for (var iu = 0; iu < 6; iu++) {
+          var u = (iu / 5) * 2 - 1;
+          var across = u * pWid * env;
+          var rib = -Math.abs(u) * 0.05 * scale * env;
+          var x = pos[0] + rx[0] * out + tx[0] * across + f.z[0] * (fwd + rib);
+          var y = pos[1] + rx[1] * out + tx[1] * across + f.z[1] * (fwd + rib);
+          var z = pos[2] + rx[2] * out + tx[2] * across + f.z[2] * (fwd + rib);
+
+          var col;
+          if (s < 0.16) {
+            col = throat;
+          } else {
+            var band = smoothstep(0.08, 0.85, 1 - Math.abs(u)) * smoothstep(0.95, 0.25, s);
+            var centerCol = mixRGB(mag, pink, smoothstep(0.16, 0.75, s));
+            col = mixRGB(rim, centerCol, band);
+            if (s > 0.18 && s < 0.68 && Math.abs(u) < 0.55) {
+              var h = Math.abs(Math.sin(k * 71.1 + is * 19.3 + iu * 43.7) * 43758.5) % 1;
+              if (h > 0.84) col = speck;
+            }
+          }
+          addPt(x, y, z, col[0], col[1], col[2], f.z[0], f.z[1], f.z[2], -1);
+        }
+      }
+    }
+
+    // 6 stamens with amber anthers
+    for (var st = 0; st < 6; st++) {
+      var sa = (st / 6) * TAU + 0.25;
+      var sr = [f.x[0] * Math.cos(sa) + f.y[0] * Math.sin(sa), f.x[1] * Math.cos(sa) + f.y[1] * Math.sin(sa), f.x[2] * Math.cos(sa) + f.y[2] * Math.sin(sa)];
+      var sl = 0.72 * scale;
+      for (var m = 0; m < 4; m++) {
+        var ms = (m + 1) / 4;
+        var fx = pos[0] + f.z[0] * sl * ms * 0.85 + sr[0] * sl * ms * 0.42;
+        var fy = pos[1] + f.z[1] * sl * ms * 0.85 + sr[1] * sl * ms * 0.42;
+        var fz = pos[2] + f.z[2] * sl * ms * 0.85 + sr[2] * sl * ms * 0.42;
+        var sc = m === 3 ? [238, 138, 42] : [236, 240, 200];
+        addPt(fx, fy, fz, sc[0], sc[1], sc[2], f.z[0], f.z[1], f.z[2], -1);
+      }
+    }
+  }
+
+  function buildRose(pos, axis, scale, spin, palette) {
+    var f = makeFrame(axis, spin);
+    var dark = palette[0], mid = palette[1], light = palette[2];
+    var petals = 13;
+    for (var k = 0; k < petals; k++) {
+      var q = k / (petals - 1);
+      var reach = scale * (0.9 + 0.25 * q);
+      var lean = (6 + 58 * Math.pow(q, 1.15)) * Math.PI / 180;
+      var ang = GOLDEN * k;
+      for (var is = 0; is < 4; is++) {
+        var s = lerp(0.32, 1.0, is / 3);
+        var h = reach * s * Math.cos(lean) * (1 - 0.1 * q) + 0.05 * (1 - q);
+        for (var iu = -1; iu <= 1; iu++) {
+          var rad = 0.04 + 0.1 * q + reach * s * Math.sin(lean) + 0.07 * Math.sin(s * Math.PI);
+          var a = ang + iu * 0.42;
+          var lx = rad * Math.cos(a), ly = rad * Math.sin(a);
+          var x = pos[0] + f.x[0] * lx + f.y[0] * ly + f.z[0] * h;
+          var y = pos[1] + f.x[1] * lx + f.y[1] * ly + f.z[1] * h;
+          var z = pos[2] + f.x[2] * lx + f.y[2] * ly + f.z[2] * h;
+          var tone = clamp(smoothstep(0.05, 1.0, s) * (0.78 + 0.22 * q), 0, 1);
+          var col = tone < 0.5 ? mixRGB(dark, mid, tone * 2) : mixRGB(mid, light, (tone - 0.5) * 2);
+          addPt(x, y, z, col[0], col[1], col[2], f.z[0], f.z[1], f.z[2], -1);
+        }
+      }
+    }
+  }
+
+  function buildLeaf(pos, axis, len, wid) {
+    var f = makeFrame(axis, 0);
+    var deep = [24, 62, 32], tip = [110, 168, 96];
+    for (var is = 0; is < 6; is++) {
+      var s = is / 5;
+      var env = Math.sin(Math.pow(s, 0.75) * Math.PI);
+      for (var iu = -1; iu <= 1; iu++) {
+        var lx = s * len, ly = iu * wid * env, lz = -0.15 * len * s * s;
+        var x = pos[0] + f.z[0] * lx + f.x[0] * ly + f.y[0] * lz;
+        var y = pos[1] + f.z[1] * lx + f.x[1] * ly + f.y[1] * lz;
+        var z = pos[2] + f.z[2] * lx + f.x[2] * ly + f.y[2] * lz;
+        var c = mixRGB(deep, tip, s);
+        addPt(x, y, z, c[0], c[1], c[2], f.y[0], f.y[1] + 0.4, f.y[2], -1);
+      }
+    }
+  }
+
+  function buildBouquet() {
+    pointCount = 0;
+    buildWrappingPaper();
+    buildRibbonBow();
+
+    var lilies = [
+      { p: [0.05, 2.05, 1.55], a: [0.05, 0.35, 1.0], s: 0.96, sp: 0.15 },
+      { p: [-1.25, 1.05, 1.72], a: [-0.55, -0.12, 0.9], s: 0.88, sp: 0.6 },
+      { p: [1.3, 1.0, 1.68], a: [0.58, -0.15, 0.88], s: 0.88, sp: 1.1 },
+      { p: [-1.55, 2.55, 0.85], a: [-0.78, 0.52, 0.58], s: 0.85, sp: 0.4 },
+      { p: [1.58, 2.48, 0.82], a: [0.8, 0.5, 0.55], s: 0.85, sp: 0.9 },
+      { p: [0.02, 3.3, 0.25], a: [0.02, 0.96, 0.25], s: 0.9, sp: 0.2 }
+    ];
+    for (var i = 0; i < lilies.length; i++) {
+      buildLily(lilies[i].p, lilies[i].a, lilies[i].s, lilies[i].sp);
+    }
+
+    var palPink = [[142, 58, 76], [220, 128, 140], [254, 212, 218]];
+    var palPeach = [[164, 96, 82], [234, 174, 152], [255, 232, 218]];
+    var palChamp = [[176, 142, 126], [236, 212, 194], [255, 246, 236]];
+    var roses = [
+      { p: [0.0, 1.05, 1.9], a: [0, -0.05, 1], s: 0.62, c: palPink },
+      { p: [-0.82, 1.8, 1.52], a: [-0.42, 0.25, 0.92], s: 0.55, c: palPeach },
+      { p: [0.86, 1.76, 1.5], a: [0.45, 0.22, 0.9], s: 0.55, c: palChamp },
+      { p: [-0.78, 2.85, 0.92], a: [-0.4, 0.7, 0.62], s: 0.56, c: palPink },
+      { p: [0.82, 2.82, 0.9], a: [0.42, 0.68, 0.6], s: 0.56, c: palPeach },
+      { p: [-1.8, 1.7, 1.05], a: [-0.85, 0.18, 0.52], s: 0.52, c: palChamp },
+      { p: [1.82, 1.68, 1.02], a: [0.85, 0.16, 0.5], s: 0.52, c: palPink },
+      { p: [0.0, 2.48, -1.2], a: [0, 0.55, -0.82], s: 0.58, c: palPeach },
+      { p: [-0.9, 1.85, -1.35], a: [-0.5, 0.18, -0.88], s: 0.52, c: palChamp },
+      { p: [0.92, 1.82, -1.32], a: [0.52, 0.18, -0.86], s: 0.52, c: palPink }
+    ];
+    for (var r = 0; r < roses.length; r++) {
+      buildRose(roses[r].p, roses[r].a, roses[r].s, r * 0.6, roses[r].c);
+    }
+
+    // Foliage leaves peeking around perimeter
+    for (var lf = 0; lf < 18; lf++) {
+      var la = (lf / 18) * TAU;
+      var lr = 1.82 + (lf % 2) * 0.25;
+      buildLeaf([lr * 0.8 * Math.cos(la), 0.78 + (lf % 2) * 0.35, lr * 0.8 * Math.sin(la)], [Math.cos(la) * 0.85, 0.5, Math.sin(la) * 0.85], 0.9, 0.26);
+    }
+
+    // Tiny white/pink filler buds
+    for (var b = 0; b < 140; b++) {
+      var ba = rand() * TAU;
+      var br = 0.6 + rand() * 1.55;
+      var by = 1.1 + rand() * 2.1;
+      var bc = rand() > 0.35 ? [252, 240, 244] : [244, 198, 212];
+      addPt(br * Math.cos(ba), by, br * Math.sin(ba), bc[0], bc[1], bc[2], Math.cos(ba), 0.6, Math.sin(ba), -1);
+    }
+  }
+
+  // Blue Morpho Butterfly
+  var BFLY = [];
+  function initButterfly() {
+    for (var side = -1; side <= 1; side += 2) {
+      for (var iu = 0; iu < 10; iu++) {
+        var u = iu / 9;
+        for (var iv = 0; iv < 7; iv++) {
+          var v = (iv / 6) * 2 - 1;
+          var span = u * 0.95;
+          var chord = (v * 0.52 + 0.18) * (0.28 + 0.72 * Math.sin(u * Math.PI * 0.78));
+          var edge = clamp(u * 0.92 + Math.abs(v) * 0.25, 0, 1);
+          var col;
+          if (edge > 0.84) col = (iu % 3 === 0 && iv % 2 === 0) ? [245, 252, 255] : [12, 18, 38];
+          else if (edge > 0.58) col = mixRGB([22, 138, 255], [14, 62, 210], (edge - 0.58) / 0.26);
+          else col = mixRGB([78, 238, 255], [22, 138, 255], edge / 0.58);
+          BFLY.push({ side: side, x: span, y: chord, r: col[0], g: col[1], b: col[2] });
+        }
+      }
+    }
+    for (var bi = 0; bi < 8; bi++) {
+      BFLY.push({ side: 0, x: 0, y: lerp(-0.45, 0.45, bi / 7), r: 18, g: 26, b: 48 });
+    }
+  }
+
+  // Sparkling trail dust
+  var DUST = [];
+  for (var di = 0; di < 64; di++) {
+    DUST.push({
+      x: (rand() - 0.5) * 10,
+      y: (rand() - 0.5) * 8 + 0.5,
+      z: (rand() - 0.5) * 5,
+      phase: rand() * TAU,
+      spd: 0.6 + rand() * 1.1,
+      col: di % 3 === 0 ? [120, 232, 255] : (di % 3 === 1 ? [255, 188, 218] : [255, 255, 255])
+    });
+  }
+
+  // =========================================================================
+  // 4. CANVAS SETUP, SIZING & INTERACTIVE CAMERA
+  // =========================================================================
+  var sceneWrap = document.getElementById('scene-wrap');
+  var canvas = document.getElementById('bouquetCanvas');
+  var ctx = canvas.getContext('2d');
+  var viewW = 360, viewH = 380, dpr = 1;
+
+  function resizeCanvas() {
+    var rect = sceneWrap.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    viewW = Math.max(300, Math.floor(rect.width || window.innerWidth || 360));
+    viewH = Math.max(220, Math.floor(rect.height || (window.innerHeight * 0.64) || 380));
+    canvas.width = Math.max(300, Math.floor(viewW * dpr));
+    canvas.height = Math.max(220, Math.floor(viewH * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    try { new ResizeObserver(resizeCanvas).observe(sceneWrap); } catch (e) {}
+  }
+  window.addEventListener('resize', resizeCanvas);
+
+  var animTime = 0;
+  var paused = false;
+  var autoCam = true;
+  var manYaw = 0, manPitch = -0.14, manZoom = 1.0;
+  var velYaw = 0, velPitch = 0;
+  var dragging = false, lastX = 0, lastY = 0, lastPinch = 0;
+
+  var btnReplay = document.getElementById('btnReplay');
+  var btnAutoCam = document.getElementById('btnAutoCam');
+  var btnPause = document.getElementById('btnPause');
+  var pauseIcon = document.getElementById('pauseIcon');
+
+  function setAutoCam(on) {
+    autoCam = on;
+    btnAutoCam.classList.toggle('active', on);
+  }
+
+  sceneWrap.addEventListener('pointerdown', function (e) {
+    dragging = true;
+    sceneWrap.classList.add('dragging');
+    lastX = e.clientX; lastY = e.clientY;
+    setAutoCam(false);
+    try { sceneWrap.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  sceneWrap.addEventListener('pointermove', function (e) {
+    if (!dragging) return;
+    var dx = e.clientX - lastX, dy = e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+    velYaw = -dx * 0.008; velPitch = dy * 0.006;
+    manYaw += velYaw;
+    manPitch = clamp(manPitch + velPitch, -0.9, 0.9);
+  });
+  function stopDrag() {
+    dragging = false;
+    sceneWrap.classList.remove('dragging');
+  }
+  sceneWrap.addEventListener('pointerup', stopDrag);
+  sceneWrap.addEventListener('pointercancel', stopDrag);
+  sceneWrap.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    setAutoCam(false);
+    manZoom = clamp(manZoom * (e.deltaY > 0 ? 0.92 : 1.08), 0.7, 2.8);
+  }, { passive: false });
+  sceneWrap.addEventListener('touchmove', function (e) {
+    if (e.touches && e.touches.length === 2) {
+      e.preventDefault();
+      setAutoCam(false);
+      var d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      if (lastPinch > 0) manZoom = clamp(manZoom * (d / lastPinch), 0.7, 2.8);
+      lastPinch = d;
+    }
+  }, { passive: false });
+  sceneWrap.addEventListener('touchend', function () { lastPinch = 0; });
+
+  btnReplay.addEventListener('click', function () {
+    animTime = 0;
+    paused = false;
+    pauseIcon.innerHTML = '<path d="M9 5v14M15 5v14"/>';
+    setAutoCam(true);
+    resetCodeTyping();
+  });
+  btnAutoCam.addEventListener('click', function () {
+    setAutoCam(!autoCam);
+    if (autoCam) { velYaw = 0; velPitch = 0; }
+  });
+  btnPause.addEventListener('click', function () {
+    paused = !paused;
+    pauseIcon.innerHTML = paused ? '<path d="M8 5l11 7-11 7z" fill="currentColor" stroke="none"/>' : '<path d="M9 5v14M15 5v14"/>';
+    btnPause.classList.toggle('active', paused);
+  });
+
+  // =========================================================================
+  // 5. FAST DEPTH-SORTED ASCII RENDER LOOP
+  // =========================================================================
+  var lastNow = performance.now();
+  var lightDir = norm3(0.32, 0.72, 0.85);
+
+  function renderFrame(now) {
+    requestAnimationFrame(renderFrame);
+    var dt = Math.min((now - lastNow) / 1000, 0.05);
+    lastNow = now;
+
+    if (!paused) animTime += dt;
+    updateCodeTyping(dt);
+
+    // 15s cinematic choreography loop
+    var lt = animTime % 15.0;
+    var yaw, pitch, zoom, targetY;
+    if (autoCam) {
+      yaw = Math.sin(animTime * 0.35) * 0.28;
+      pitch = -0.14 + Math.sin(animTime * 0.25) * 0.06;
+      zoom = 1.0;
+      targetY = -0.35;
+      if (lt >= 6.8 && lt < 11.8) {
+        var zk = easeInOutCubic((lt - 6.8) / 5.0);
+        zoom = lerp(1.0, 2.15, zk);
+        targetY = lerp(-0.35, 1.85, zk);
+        yaw += Math.sin(zk * Math.PI) * 0.28;
+      } else if (lt >= 11.8) {
+        var ok = easeInOutCubic((lt - 11.8) / 3.2);
+        zoom = lerp(2.15, 1.0, ok);
+        targetY = lerp(1.85, -0.35, ok);
+      }
+      manYaw = yaw; manPitch = pitch; manZoom = zoom;
+    } else {
+      if (!dragging) {
+        manYaw += velYaw; manPitch = clamp(manPitch + velPitch, -0.9, 0.9);
+        velYaw *= 0.92; velPitch *= 0.92;
+      }
+      yaw = manYaw; pitch = manPitch; zoom = manZoom;
+      targetY = lerp(-0.35, 1.75, smoothstep(1.15, 2.15, zoom));
+    }
+
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    var cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+    var cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+    var camDist = 11.0;
+    var scale = Math.min(viewW, viewH) * 0.118 * zoom;
+    var cx = viewW * 0.5;
+    var cy = viewH * 0.52;
+    var assembleT = lt < 3.2 ? lt / 3.2 : 99;
+
+    var count = 0;
+
+    // Project bouquet points
+    for (var i = 0; i < pointCount; i++) {
+      var lx = px[i], ly = py[i] - targetY, lz = pz[i];
+      var bScale = 1.0;
+      if (assembleT < 1.2) {
+        var localT = (assembleT - pbirth[i] * 0.68) / 0.32;
+        if (localT <= 0) continue;
+        if (localT < 1) {
+          var e = easeOutCubic(localT);
+          var inv = 1 - e;
+          lx += psx[i] * inv; ly += psy[i] * inv; lz += psz[i] * inv;
+          bScale = 0.45 + 0.55 * e;
+        }
+      }
+      var rx = lx * cosY + lz * sinY;
+      var rz0 = -lx * sinY + lz * cosY;
+      var ry = ly * cosP - rz0 * sinP;
+      var rz = ly * sinP + rz0 * cosP;
+      var persp = camDist / (camDist - rz);
+      if (persp <= 0) continue;
+
+      var sx = cx + rx * persp * scale;
+      var sy = cy - ry * persp * scale;
+      if (sx < -10 || sx > viewW + 10 || sy < -10 || sy > viewH + 10) continue;
+
+      var nrx = pnx[i] * cosY + pnz[i] * sinY;
+      var nrz0 = -pnx[i] * sinY + pnz[i] * cosY;
+      var nry = pny[i] * cosP - nrz0 * sinP;
+      var nrz = pny[i] * sinP + nrz0 * cosP;
+      var diff = clamp(nrx * lightDir[0] + nry * lightDir[1] + nrz * lightDir[2], 0, 1);
+      var light = (0.5 + 0.58 * diff) * bScale;
+
+      var cr = clamp(Math.round(pr[i] * light), 0, 255);
+      var cg = clamp(Math.round(pg[i] * light), 0, 255);
+      var cb = clamp(Math.round(pb[i] * light), 0, 255);
+      var luma = (cr * 0.299 + cg * 0.587 + cb * 0.114) / 255;
+
+      projX[count] = sx;
+      projY[count] = sy;
+      projZ[count] = rz;
+      projR[count] = cr;
+      projG[count] = cg;
+      projB[count] = cb;
+      projGlyph[count] = clamp(Math.floor(luma * (ASCII_RAMP.length - 0.01)), 0, ASCII_RAMP.length - 1);
+      projOrder[count] = count;
+      count++;
+    }
+
+    // Project Blue Morpho Butterfly
+    var bx = lerp(-3.6, 1.5, easeInOutCubic(clamp(lt / 3.4, 0, 1)));
+    var by = 2.6 + Math.sin(animTime * 2.2) * 0.55;
+    var bz = 1.3 + Math.cos(animTime * 1.6) * 0.5;
+    if (lt > 3.4 && lt < 8.0) {
+      bx = 1.5 + Math.sin((lt - 3.4) * 1.1) * 1.4;
+      by = 2.9 + Math.cos((lt - 3.4) * 1.4) * 0.45;
+    } else if (lt >= 8.0) {
+      bx = lerp(1.5, -0.35, easeInOutCubic(clamp((lt - 8.0) / 4.0, 0, 1)));
+      by = 3.25 + Math.sin(animTime * 2.5) * 0.2;
+    }
+    var flap = Math.sin(animTime * 13.5) * 0.9;
+    for (var bi = 0; bi < BFLY.length; bi++) {
+      var bp = BFLY[bi];
+      var wa = bp.side === 0 ? 0 : flap * bp.side;
+      var wx = bp.side * bp.x * Math.cos(wa) * 0.8 + bx;
+      var wy = bp.y * 0.8 + by - targetY;
+      var wz = Math.abs(bp.x) * Math.sin(wa) * 0.8 + bz;
+      var brx = wx * cosY + wz * sinY;
+      var brz0 = -wx * sinY + wz * cosY;
+      var bry = wy * cosP - brz0 * sinP;
+      var brz = wy * sinP + brz0 * cosP;
+      var bpPersp = camDist / (camDist - brz);
+      if (bpPersp <= 0) continue;
+
+      projX[count] = cx + brx * bpPersp * scale;
+      projY[count] = cy - bry * bpPersp * scale;
+      projZ[count] = brz;
+      projR[count] = bp.r;
+      projG[count] = bp.g;
+      projB[count] = bp.b;
+      projGlyph[count] = bp.r > 200 ? 11 : 9;
+      projOrder[count] = count;
+      count++;
+    }
+
+    // Painter's depth sort (back-to-front)
+    var orderView = projOrder.subarray(0, count);
+    orderView.sort(function (a, b) { return projZ[a] - projZ[b]; });
+
+    // Render crisp ASCII mosaic glyphs
+    var glyphPx = clamp(Math.round(6.8 * Math.sqrt(zoom)), 6, 13);
+    ctx.font = 'bold ' + glyphPx + 'px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    for (var oi = 0; oi < count; oi++) {
+      var idx = orderView[oi];
+      ctx.fillStyle = 'rgb(' + projR[idx] + ',' + projG[idx] + ',' + projB[idx] + ')';
+      ctx.fillText(ASCII_RAMP[projGlyph[idx]], projX[idx], projY[idx]);
+    }
+
+    // Ambient sparkling ASCII dust particles
+    for (var d = 0; d < DUST.length; d++) {
+      var dd = DUST[d];
+      var tw = Math.pow(0.5 + 0.5 * Math.sin(animTime * dd.spd + dd.phase), 3);
+      if (tw < 0.35) continue;
+      var dx = dd.x * cosY + dd.z * sinY;
+      var dz0 = -dd.x * sinY + dd.z * cosY;
+      var dy = (dd.y - targetY) * cosP - dz0 * sinP;
+      var dz = (dd.y - targetY) * sinP + dz0 * cosP;
+      var dp = camDist / (camDist - dz);
+      if (dp <= 0) continue;
+      ctx.fillStyle = 'rgba(' + dd.col[0] + ',' + dd.col[1] + ',' + dd.col[2] + ',' + (tw * 0.75).toFixed(2) + ')';
+      ctx.fillText(tw > 0.75 ? '*' : '.', cx + dx * dp * scale, cy - dy * dp * scale);
+    }
+  }
+
+  // START VISUALS IMMEDIATELY (never blocked by storage/audio!)
+  resizeCanvas();
+  buildBouquet();
+  initButterfly();
+  resetCodeTyping();
+  requestAnimationFrame(renderFrame);
+
+  // =========================================================================
+  // 6. ISOLATED, CRASH-PROOF SONG MANAGER (IndexedDB + localStorage + Fallback)
+  // =========================================================================
+  try {
+    var audioEl = document.getElementById('audioEl');
+    var btnSong = document.getElementById('btnSong');
+    var btnSongText = document.getElementById('btnSongText');
+    var autoplayPill = document.getElementById('autoplayPill');
+    var toastEl = document.getElementById('toast');
+
+    var songModal = document.getElementById('songModal');
+    var btnModalClose = document.getElementById('btnModalClose');
+    var mSongName = document.getElementById('mSongName');
+    var mSongMeta = document.getElementById('mSongMeta');
+    var mStorageWarn = document.getElementById('mStorageWarn');
+    var mSeek = document.getElementById('mSeek');
+    var mCur = document.getElementById('mCur');
+    var mDur = document.getElementById('mDur');
+    var mPlayPause = document.getElementById('mPlayPause');
+    var mMute = document.getElementById('mMute');
+    var mVol = document.getElementById('mVol');
+    var mAutoplay = document.getElementById('mAutoplay');
+    var mLoop = document.getElementById('mLoop');
+    var mFile = document.getElementById('mFile');
+    var mUploadBtn = document.getElementById('mUploadBtn');
+    var mUrl = document.getElementById('mUrl');
+    var mSaveUrl = document.getElementById('mSaveUrl');
+    var mDelete = document.getElementById('mDelete');
+
+    var DB_NAME = 'bouquetSongDB';
+    var STORE = 'songs';
+    var SONG_KEY = 'active_song';
+    var SETTINGS_KEY = 'bouquetSongSettings';
+
+    var storageBlocked = false;
+    var savedSong = null;
+    var objUrl = null;
+    var unlockBound = false;
+    var seeking = false;
+    var settings = { autoplay: true, loop: true, volume: 0.8, muted: false };
+
+    function showToast(msg, isError) {
+      try {
+        toastEl.textContent = msg;
+        toastEl.classList.toggle('error', !!isError);
+        toastEl.classList.add('show');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(function () { toastEl.classList.remove('show'); }, 3000);
+      } catch (e) {}
+    }
+
+    function fmtTime(sec) {
+      if (!isFinite(sec) || sec < 0) return '00:00';
+      var m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+      return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+    }
+
+    function loadSettingsSafe() {
+      try {
+        var raw = window.localStorage.getItem(SETTINGS_KEY);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            if (typeof parsed.autoplay === 'boolean') settings.autoplay = parsed.autoplay;
+            if (typeof parsed.loop === 'boolean') settings.loop = parsed.loop;
+            if (typeof parsed.volume === 'number') settings.volume = clamp(parsed.volume, 0, 1);
+            if (typeof parsed.muted === 'boolean') settings.muted = parsed.muted;
+          }
+        }
+      } catch (e) {
+        storageBlocked = true;
+      }
+    }
+
+    function saveSettingsSafe() {
+      try {
+        window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+      } catch (e) {
+        storageBlocked = true;
+        mStorageWarn.classList.add('show');
+      }
+    }
+
+    function openDBSafe() {
+      return new Promise(function (resolve, reject) {
+        try {
+          if (!window.indexedDB) {
+            storageBlocked = true;
+            reject(new Error('no_idb'));
+            return;
+          }
+          var req = window.indexedDB.open(DB_NAME, 1);
+          req.onupgradeneeded = function () {
+            try {
+              var db = req.result;
+              if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+            } catch (e) {}
+          };
+          req.onsuccess = function () { resolve(req.result); };
+          req.onerror = function () { storageBlocked = true; reject(req.error); };
+        } catch (e) {
+          storageBlocked = true;
+          reject(e);
+        }
+      });
+    }
+
+    function dbPutSafe(record) {
+      return openDBSafe().then(function (db) {
+        return new Promise(function (resolve, reject) {
+          try {
+            var tx = db.transaction(STORE, 'readwrite');
+            tx.objectStore(STORE).put(record, SONG_KEY);
+            tx.oncomplete = function () { resolve(true); };
+            tx.onerror = function () { storageBlocked = true; reject(tx.error); };
+          } catch (e) {
+            storageBlocked = true;
+            reject(e);
+          }
+        });
+      });
+    }
+
+    function dbGetSafe() {
+      return openDBSafe().then(function (db) {
+        return new Promise(function (resolve, reject) {
+          try {
+            var tx = db.transaction(STORE, 'readonly');
+            var req = tx.objectStore(STORE).get(SONG_KEY);
+            req.onsuccess = function () { resolve(req.result || null); };
+            req.onerror = function () { reject(req.error); };
+          } catch (e) {
+            reject(e);
+          }
+        });
+      });
+    }
+
+    function dbDelSafe() {
+      return openDBSafe().then(function (db) {
+        return new Promise(function (resolve, reject) {
+          try {
+            var tx = db.transaction(STORE, 'readwrite');
+            tx.objectStore(STORE).delete(SONG_KEY);
+            tx.oncomplete = function () { resolve(true); };
+            tx.onerror = function () { reject(tx.error); };
+          } catch (e) {
+            reject(e);
+          }
+        });
+      });
+    }
+
+    function applyAudioSettings() {
+      try {
+        audioEl.loop = settings.loop;
+        audioEl.volume = clamp(settings.volume, 0, 1);
+        audioEl.muted = settings.muted;
+        mAutoplay.checked = settings.autoplay;
+        mLoop.checked = settings.loop;
+        mVol.value = settings.volume;
+        mMute.textContent = (settings.muted || settings.volume === 0) ? '🔇' : '🔊';
+      } catch (e) {}
+    }
+
+    function refreshSongUI() {
+      var playing = false;
+      try { playing = !!savedSong && !audioEl.paused; } catch (e) {}
+      btnSong.classList.toggle('has-song', !!savedSong);
+      btnSong.classList.toggle('playing', playing);
+      mPlayPause.textContent = playing ? '‖ إيقاف' : '▶ تشغيل';
+      mStorageWarn.classList.toggle('show', storageBlocked);
+      if (savedSong) {
+        btnSongText.textContent = 'الأغنية';
+        btnSong.title = savedSong.name;
+        mSongName.textContent = savedSong.name;
+        mSongMeta.textContent = savedSong.sourceType === 'file' ? 'ملف صوتي مضاف' : 'رابط صوتي مباشر';
+        mDelete.classList.add('visible');
+      } else {
+        btnSongText.textContent = 'الأغنية';
+        btnSong.title = 'إدارة الأغنية';
+        mSongName.textContent = 'لا توجد أغنية محفوظة حالياً';
+        mSongMeta.textContent = 'اختر أغنية من جهازك أو أضف رابطاً مباشراً';
+        mDelete.classList.remove('visible');
+      }
+    }
+
+    function unbindUnlock() {
+      if (!unlockBound) return;
+      unlockBound = false;
+      autoplayPill.classList.remove('show');
+      window.removeEventListener('pointerdown', unlockPlay, true);
+      window.removeEventListener('touchstart', unlockPlay, true);
+      window.removeEventListener('click', unlockPlay, true);
+    }
+
+    function unlockPlay() {
+      if (!savedSong || !settings.autoplay) { unbindUnlock(); return; }
+      try {
+        var p = audioEl.play();
+        if (p && p.then) {
+          p.then(function () { unbindUnlock(); refreshSongUI(); }).catch(function () {});
+        }
+      } catch (e) {}
+    }
+
+    function bindUnlock() {
+      if (unlockBound) return;
+      unlockBound = true;
+      autoplayPill.classList.add('show');
+      window.addEventListener('pointerdown', unlockPlay, true);
+      window.addEventListener('touchstart', unlockPlay, true);
+      window.addEventListener('click', unlockPlay, true);
+    }
+
+    function tryAutoplay() {
+      if (!savedSong || !settings.autoplay) return;
+      try {
+        var p = audioEl.play();
+        if (p && p.then) {
+          p.then(function () { unbindUnlock(); refreshSongUI(); }).catch(function () { bindUnlock(); });
+        }
+      } catch (e) {
+        bindUnlock();
+      }
+    }
+
+    function attachSong(record) {
+      try {
+        if (objUrl) { URL.revokeObjectURL(objUrl); objUrl = null; }
+        savedSong = record;
+        if (record.sourceType === 'file' && record.blob) {
+          objUrl = URL.createObjectURL(record.blob);
+          audioEl.src = objUrl;
+        } else if (record.url) {
+          audioEl.src = record.url;
+        }
+        applyAudioSettings();
+        audioEl.load();
+      } catch (e) {
+        showToast('تعذر تحميل ملف الصوت', true);
+      }
+      refreshSongUI();
+    }
+
+    btnSong.addEventListener('click', function () {
+      songModal.classList.add('open');
+      songModal.setAttribute('aria-hidden', 'false');
+      refreshSongUI();
+    });
+    btnModalClose.addEventListener('click', function () {
+      songModal.classList.remove('open');
+      songModal.setAttribute('aria-hidden', 'true');
+    });
+    songModal.addEventListener('click', function (e) {
+      if (e.target === songModal) {
+        songModal.classList.remove('open');
+        songModal.setAttribute('aria-hidden', 'true');
+      }
+    });
+    autoplayPill.addEventListener('click', unlockPlay);
+
+    mUploadBtn.addEventListener('click', function () { mFile.click(); });
+    mFile.addEventListener('change', function () {
+      var file = mFile.files && mFile.files[0];
+      mFile.value = '';
+      if (!file) return;
+      var rec = { name: file.name, sourceType: 'file', blob: file, savedAt: Date.now() };
+      attachSong(rec);
+      dbPutSafe(rec)
+        .then(function () { showToast('تم حفظ الأغنية بنجاح ♪'); })
+        .catch(function () {
+          storageBlocked = true;
+          refreshSongUI();
+          showToast('تم تشغيل الأغنية لهذه الجلسة فقط');
+        });
+      tryAutoplay();
+    });
+
+    mSaveUrl.addEventListener('click', function () {
+      var url = (mUrl.value || '').trim();
+      if (!url || !/^https?:\/\//i.test(url)) {
+        showToast('أدخل رابطاً مباشراً يبدأ بـ https://', true);
+        return;
+      }
+      var name = 'أغنية من رابط';
+      try { name = decodeURIComponent(url.split('/').pop().split('?')[0]) || name; } catch (e) {}
+      var rec = { name: name, sourceType: 'url', url: url, savedAt: Date.now() };
+      attachSong(rec);
+      mUrl.value = '';
+      dbPutSafe(rec)
+        .then(function () { showToast('تم حفظ الرابط بنجاح ♪'); })
+        .catch(function () {
+          storageBlocked = true;
+          refreshSongUI();
+          showToast('تم تشغيل الرابط لهذه الجلسة فقط');
+        });
+      tryAutoplay();
+    });
+
+    mDelete.addEventListener('click', function () {
+      try {
+        audioEl.pause();
+        audioEl.removeAttribute('src');
+        audioEl.load();
+        if (objUrl) { URL.revokeObjectURL(objUrl); objUrl = null; }
+      } catch (e) {}
+      savedSong = null;
+      unbindUnlock();
+      dbDelSafe().catch(function () {});
+      refreshSongUI();
+      showToast('تم حذف الأغنية');
+    });
+
+    mPlayPause.addEventListener('click', function () {
+      if (!savedSong) { showToast('اختر أغنية أولاً', true); return; }
+      try {
+        if (audioEl.paused) {
+          audioEl.play().then(function () { unbindUnlock(); refreshSongUI(); }).catch(function () { showToast('تعذر تشغيل الأغنية', true); });
+        } else {
+          unbindUnlock();
+          audioEl.pause();
+        }
+      } catch (e) {}
+      refreshSongUI();
+    });
+
+    mSeek.addEventListener('input', function () {
+      seeking = true;
+      if (isFinite(audioEl.duration) && audioEl.duration > 0) {
+        mCur.textContent = fmtTime((mSeek.value / 100) * audioEl.duration);
+      }
+    });
+    mSeek.addEventListener('change', function () {
+      try {
+        if (isFinite(audioEl.duration) && audioEl.duration > 0) {
+          audioEl.currentTime = (mSeek.value / 100) * audioEl.duration;
+        }
+      } catch (e) {}
+      seeking = false;
+    });
+    mVol.addEventListener('input', function () {
+      settings.volume = parseFloat(mVol.value) || 0;
+      settings.muted = settings.volume === 0;
+      applyAudioSettings();
+      saveSettingsSafe();
+    });
+    mMute.addEventListener('click', function () {
+      settings.muted = !settings.muted;
+      applyAudioSettings();
+      saveSettingsSafe();
+    });
+    mAutoplay.addEventListener('change', function () {
+      settings.autoplay = mAutoplay.checked;
+      saveSettingsSafe();
+      if (!settings.autoplay) unbindUnlock();
+    });
+    mLoop.addEventListener('change', function () {
+      settings.loop = mLoop.checked;
+      applyAudioSettings();
+      saveSettingsSafe();
+    });
+
+    audioEl.addEventListener('loadedmetadata', function () { mDur.textContent = fmtTime(audioEl.duration); });
+    audioEl.addEventListener('timeupdate', function () {
+      if (!seeking && isFinite(audioEl.duration) && audioEl.duration > 0) {
+        mSeek.value = (audioEl.currentTime / audioEl.duration) * 100;
+        mCur.textContent = fmtTime(audioEl.currentTime);
+      }
+    });
+    audioEl.addEventListener('play', function () { unbindUnlock(); refreshSongUI(); });
+    audioEl.addEventListener('pause', refreshSongUI);
+    audioEl.addEventListener('error', function () {
+      if (savedSong) showToast('تعذر تحميل ملف الصوت', true);
+    });
+
+    loadSettingsSafe();
+    applyAudioSettings();
+    dbGetSafe()
+      .then(function (rec) {
+        if (rec) {
+          attachSong(rec);
+          tryAutoplay();
+        } else {
+          refreshSongUI();
+        }
+      })
+      .catch(function () {
+        refreshSongUI();
+      });
+  } catch (songInitError) {
+    // Isolated: visual bouquet and code typing continue unaffected
+  }
+})();
+</script>
+</body>
+</html>
